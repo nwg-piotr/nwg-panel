@@ -187,22 +187,46 @@ class Playerctl(Gtk.EventBox):
         if self.num_players > 0:
             self.init_player(players[self.player_idx])
 
+    def on_global_metadata(self, player, metadata):
+        if getattr(player, '_pending_switch', False):
+            if player.props.playback_status == Ctl.PlaybackStatus.PLAYING and player.get_title():
+                player._pending_switch = False
+                if player != self.player:
+                    players = self.manager.props.players
+                    if player in players:
+                        self.select_player(players.index(player))
+
+
     def manage_player_by_name(self, manager, name):
         player = Ctl.Player.new_from_name(name)
         # Save initial status to ignore repeating echoes
         player._last_global_status = player.props.playback_status
+        player._pending_switch = False
+        player._activated_at = (
+            time.monotonic() if player.props.playback_status == Ctl.PlaybackStatus.PLAYING else 0.0
+        )
         player.connect('playback-status', self.on_global_playback_status)
+        player.connect('metadata', self.on_global_metadata)
         manager.manage_player(player)
 
     def on_global_playback_status(self, player, status):
         old_status = getattr(player, '_last_global_status', None)
         player._last_global_status = status
 
-        # Switch from the background ONLY if the status has ACTUALLY changed to PLAYING
-        if player != self.player and status == Ctl.PlaybackStatus.PLAYING and old_status != status and player.get_title():
-            players = self.manager.props.players
-            if player in players:
-                self.select_player(players.index(player))
+        if status != Ctl.PlaybackStatus.PLAYING:
+            player._pending_switch = False
+            return
+
+        if old_status != status:
+            player._activated_at = time.monotonic()
+            if player != self.player:
+                if player.get_title():
+                    players = self.manager.props.players
+                    if player in players:
+                        self.select_player(players.index(player))
+                else:
+                    # Stream/tab switched to PLAYING before metadata arrived
+                    player._pending_switch = True
 
     def on_name_appeared(self, manager, name):
         self.manage_player_by_name(manager, name)
@@ -268,20 +292,24 @@ class Playerctl(Gtk.EventBox):
         self.on_playback_status(player, player.props.playback_status)
 
     def select_active_player(self):
-        """Finds the most relevant player (PLAYING -> current PAUSED -> any PAUSED -> default)."""
+        """Finds the most relevant player (most recently PLAYING -> current -> any PAUSED -> default)."""
         players = self.manager.props.players
         if not players:
             self.select_player(0)
             return
 
-        # 1. Look for a player that is currently PLAYING
-        for idx, p in enumerate(players):
-            if p.props.playback_status == Ctl.PlaybackStatus.PLAYING and p.get_title():
-                self.select_player(idx)
-                return
+        # 1. Look for the most recently activated player that is currently PLAYING
+        playing = [
+            (idx, p) for idx, p in enumerate(players)
+            if p.props.playback_status == Ctl.PlaybackStatus.PLAYING and p.get_title()
+        ]
+        if playing:
+            idx, _ = max(playing, key=lambda item: getattr(item[1], '_activated_at', 0.0))
+            self.select_player(idx)
+            return
 
-        # 2. If the current player is PAUSED, stay on it rather than jumping to a random other PAUSED player
-        if self.player in players and self.player.props.playback_status == Ctl.PlaybackStatus.PAUSED:
+        # 2. Stay on the current player if it still exists (PAUSED or STOPPED)
+        if self.player in players:
             self.select_player(players.index(self.player))
             return
 
