@@ -187,7 +187,7 @@ class ClientBox(Gtk.EventBox):
 
         self.connect('enter-notify-event', on_enter_notify_event)
         self.connect('leave-notify-event', on_leave_notify_event)
-        if client["workspace"]["name"] == "special":
+        if client["workspace"]["name"] == "special:magic":
             self.connect('button-release-event', self.on_special)
         else:
             self.connect('button-release-event', self.on_click, client, self.box)
@@ -243,7 +243,7 @@ class ClientBox(Gtk.EventBox):
     def on_special(self, widget, event):
         res = hyprctl('dispatch togglespecialworkspace ')
         if res != "ok":
-            hyprctl('dispatch hl.dsp.workspace.toggle_special()')
+            hyprctl('dispatch hl.dsp.workspace.toggle_special("magic")')
 
 
     def context_menu(self, client):
