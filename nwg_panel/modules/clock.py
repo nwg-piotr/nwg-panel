@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import locale
 import os.path
 
 from gi.repository import GLib
@@ -56,10 +57,17 @@ class Clock(Gtk.EventBox):
                     "calendar-margin-vertical": 0,
                     "calendar-icon-size": 24,
                     "calendar-interval": 60,
-                    "calendar-on": True}
+                    "calendar-on": True,
+                    "locale": ""}
 
         for key in defaults:
             check_key(settings, key, defaults[key])
+
+        if settings["locale"]:
+            try:
+                locale.setlocale(locale.LC_TIME, settings["locale"])
+            except locale.Error as e:
+                eprint("Couldn't set clock locale '{}': {}".format(settings["locale"], e))
 
         self.reminder_img = Gtk.Image()
 

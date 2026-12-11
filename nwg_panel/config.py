@@ -203,6 +203,7 @@ SKELETON_PANEL: dict = {
     },
     "clock": {
         "format": "%a, %d. %b  %H:%M:%S",
+        "locale": "",
         "tooltip-text": "",
         "tooltip-date-format": False,
         "on-left-click": "",
@@ -2067,6 +2068,7 @@ class EditorWrapper(object):
         settings = self.panel["clock"]
         defaults = {
             "format": "%a, %d. %b  %H:%M:%S",
+            "locale": "",
             "tooltip-text": "",
             "tooltip-date-format": False,
             "on-left-click": "",
@@ -2113,10 +2115,15 @@ class EditorWrapper(object):
         builder.get_object("lbl-data-path").set_text("{}:".format(voc["data-path"]))
         builder.get_object("lbl-icon-size").set_text("{}:".format(voc["icon-size"]))
         builder.get_object("lbl-interval-cal").set_text("{}:".format(voc["refresh-interval"]))
+        builder.get_object("lbl-locale").set_text("{}:".format(voc["locale"]))
 
         self.eb_format = builder.get_object("format")
         self.eb_format.set_tooltip_text(voc["clock-format-tooltip"])
         self.eb_format.set_text(settings["format"])
+
+        self.eb_locale = builder.get_object("locale")
+        self.eb_locale.set_tooltip_text(voc["clock-locale-tooltip"])
+        self.eb_locale.set_text(settings["locale"])
 
         self.eb_tooltip_text = builder.get_object("tooltip-text")
         self.eb_tooltip_text.set_text(settings["tooltip-text"])
@@ -2198,6 +2205,7 @@ class EditorWrapper(object):
         settings = self.panel["clock"]
 
         settings["format"] = self.eb_format.get_text()
+        settings["locale"] = self.eb_locale.get_text()
         settings["tooltip-text"] = self.eb_tooltip_text.get_text()
         settings["tooltip-date-format"] = self.eb_tooltip_date.get_active()
         settings["on-middle-click"] = self.eb_on_middle_click.get_text()
