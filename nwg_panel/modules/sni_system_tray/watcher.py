@@ -118,13 +118,14 @@ class StatusNotifierWatcherInterface(object):
             self._report_ignored(sender, "ignoring empty registration from {}".format(sender))
             return
 
+        is_well_known_name = service[0] not in "/:" and Gio.dbus_is_name(service)
         # libappindicator sends object path, use sender name and object path
         if service[0] == "/":
             owner = sender
             full_service_name = "{}{}".format(sender, service)
 
-        # xembedsniproxy sends item name, use the item from the argument
-        elif service[0] == ":":
+        # Clients may pass a well-known service name or a proxied unique name.
+        elif service[0] == ":" or is_well_known_name:
             owner = service
             full_service_name = "{}{}".format(service, "/StatusNotifierItem")
 
@@ -135,7 +136,7 @@ class StatusNotifierWatcherInterface(object):
         if full_service_name in self._item_watches:
             return
         # nothing can be read from an item whose bus name or object path is not valid
-        if not Gio.dbus_is_unique_name(owner) or not GLib.Variant.is_object_path(full_service_name[len(owner):]):
+        if not Gio.dbus_is_name(owner) or not GLib.Variant.is_object_path(full_service_name[len(owner):]):
             self._report_ignored(sender, "ignoring invalid registration {!r} from {}".format(
                 service[:MAX_REPORTED_LENGTH], sender))
             return
@@ -148,13 +149,17 @@ class StatusNotifierWatcherInterface(object):
                 sender, service[:MAX_REPORTED_LENGTH]))
             return
 
-        # watch the connection that actually owns the item: for xembedsniproxy that is `service`, not the
-        # caller, otherwise an item whose connection is gone stays registered as long as the proxy lives.
-        # Not a DBusObserver: it says nothing when the name is not on the bus to begin with (an invented
-        # one, or a peer that left at once), and the registration would be remembered forever.
+        def item_appeared(_connection, _name, name_owner):
+            if is_well_known_name and name_owner != sender:
+                self.item_unavailable_handler(full_service_name)
+                return
+            self.item_available_handler(full_service_name)
+
+        # Watch the item's bus name, including when a proxy registers it.
+        # Unlike DBusObserver, a name watch also reports an initially absent item.
         self._item_watches[full_service_name] = (Gio.bus_watch_name_on_connection(
             self.session_bus.connection, owner, Gio.BusNameWatcherFlags.NONE,
-            lambda *_args: self.item_available_handler(full_service_name),
+            item_appeared,
             lambda *_args: self.item_unavailable_handler(full_service_name)
         ), sender)
 
@@ -223,7 +228,7 @@ class StatusNotifierWatcherInterface(object):
                 full_service_name
             )
         )"""
-        # the owner is a connection, and a unique name is never given again: stop watching it
+        # End this registration when the item name is no longer available.
         watch, _registered_by = self._item_watches.pop(full_service_name, (0, None))
         if watch:
             Gio.bus_unwatch_name(watch)
